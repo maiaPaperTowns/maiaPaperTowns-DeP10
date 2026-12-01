@@ -163,4 +163,22 @@ public class GuiSupportTest {
         state.readB(Pep10Machine.CHARIN);
         assertTrue(flushes[0] > 0);
     }
+
+    @Test
+    public void debugControllerKeepsOnlyTheMostRecentSteps() {
+        var machine = new Pep10Machine();
+        var br = machine.getTable().lookup("br", "i");
+        var image = new Pep10Image();
+        image.addString(String.format("%02X 00 00 %s", br, VECTORS));
+        var control = new DebugController(machine, image);
+        control.runPaused();
+
+        for (int i = 0; i < DebugController.MAX_STEPS + 10; i++) {
+            control.stepForward();
+        }
+        assertEquals(DebugController.MAX_STEPS, control.getTrace().size());
+
+        control.stepReverse();
+        assertEquals(DebugController.MAX_STEPS - 1, control.getTrace().size());
+    }
 }

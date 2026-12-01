@@ -1,6 +1,8 @@
 package edu.depauw.dep10.simulator2;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -10,7 +12,10 @@ import java.util.function.Consumer;
  */
 public class DebugController extends AbstractController {
     private List<Breakpoint> breakpoints;
-    private List<Step> steps;
+    /** Most recent steps kept for stepping backward; older ones are dropped so that a runaway program cannot exhaust memory. */
+    public static final int MAX_STEPS = 100_000;
+
+    private Deque<Step> steps;
 
     public DebugController(Machine machine, Image image) {
         super(machine, image);
@@ -30,7 +35,7 @@ public class DebugController extends AbstractController {
         pause(); // stop any previous run
 
         state = machine.initDebug(image);
-        steps = new ArrayList<>();
+        steps = new ArrayDeque<>();
         state.run();
         startCycle(andThen);
     }
@@ -43,7 +48,7 @@ public class DebugController extends AbstractController {
     public void runPaused() {
         pause(); // stop any previous run
         state = machine.initDebug(image);
-        steps = new ArrayList<>();
+        steps = new ArrayDeque<>();
     }
 
     @Override
@@ -66,7 +71,10 @@ public class DebugController extends AbstractController {
 
         // Capture the state changes since the last call to getStep()
         var step = ((DebugState) state).getStep();
-        steps.add(step);
+        steps.addLast(step);
+        if (steps.size() > MAX_STEPS) {
+            steps.removeFirst();
+        }
     }
 
     public void stepForward() {
