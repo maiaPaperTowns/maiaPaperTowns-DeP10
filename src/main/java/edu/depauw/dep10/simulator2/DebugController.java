@@ -35,6 +35,17 @@ public class DebugController extends AbstractController {
         startCycle(andThen);
     }
 
+    /**
+     * Start a new execution, as {@link #run(Consumer)} does, but leave it paused
+     * before the first instruction. Use {@link #resume(Consumer)} or
+     * {@link #stepForward()} to continue.
+     */
+    public void runPaused() {
+        pause(); // stop any previous run
+        state = machine.initDebug(image);
+        steps = new ArrayList<>();
+    }
+
     @Override
     protected void doCycle() {
         while (state.isRunning()) {

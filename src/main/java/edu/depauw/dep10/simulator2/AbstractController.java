@@ -29,6 +29,13 @@ public abstract class AbstractController implements Controller {
         startCycle(andThen);
     }
 
+    /**
+     * @return the state of the current execution, or null if there has been none
+     */
+    public State getState() {
+        return state;
+    }
+
     @Override
     public void pause() {
         if (state != null) {

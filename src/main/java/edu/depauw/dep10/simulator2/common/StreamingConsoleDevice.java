@@ -1,6 +1,7 @@
 package edu.depauw.dep10.simulator2.common;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.io.PushbackInputStream;
@@ -9,6 +10,7 @@ import edu.depauw.dep10.simulator2.Action;
 import edu.depauw.dep10.simulator2.DebugState;
 import edu.depauw.dep10.simulator2.Device;
 import edu.depauw.dep10.simulator2.Fault;
+import edu.depauw.dep10.simulator2.Shutdown;
 import edu.depauw.dep10.util.UByte;
 import edu.depauw.dep10.util.Word;
 
@@ -51,8 +53,12 @@ public class StreamingConsoleDevice implements Device {
 
     @Override
     public UByte readB(Word address) throws Fault {
+        out.flush(); // show any prompt before waiting for input
         try {
             return UByte.of(in.read());
+        } catch (InterruptedIOException e) {
+            // The input was stopped from outside, so quietly stop the machine
+            throw new Shutdown();
         } catch (IOException e) {
             throw new Fault(e.getMessage());
         }
