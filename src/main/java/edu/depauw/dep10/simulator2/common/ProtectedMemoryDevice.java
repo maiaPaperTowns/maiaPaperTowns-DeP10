@@ -153,6 +153,11 @@ public class ProtectedMemoryDevice implements MemoryDevice {
     }
 
     @Override
+    public UByte peekB(Word address) {
+        return inner.peekB(address);
+    }
+
+    @Override
     public byte[] dumpBytes() {
         return inner.dumpBytes();
     }

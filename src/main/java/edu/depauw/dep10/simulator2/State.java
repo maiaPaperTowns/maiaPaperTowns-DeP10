@@ -154,6 +154,29 @@ public interface State {
     void setOperation(Operation op);
 
     /**
+     * Get a single byte of memory for display (for example, in a debugger). This
+     * checks no permissions and has no side effects, so it never consumes console
+     * input. Addresses that belong to I/O devices read as zero.
+     * 
+     * @param address
+     * @return the byte
+     */
+    default UByte peekB(Word address) {
+        return UByte.of(0);
+    }
+
+    /**
+     * Get a word of memory for display, with the high byte at the address. See
+     * {@link #peekB(Word)}.
+     * 
+     * @param address
+     * @return the word
+     */
+    default Word peekW(Word address) {
+        return peekB(address).with(peekB(address.plus(1)));
+    }
+
+    /**
      * Save a memory dump to a file with the given name.
      * 
      * @param fileName

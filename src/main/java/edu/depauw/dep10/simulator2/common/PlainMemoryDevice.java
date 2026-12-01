@@ -94,6 +94,11 @@ public class PlainMemoryDevice implements MemoryDevice {
     }
 
     @Override
+    public UByte peekB(Word address) {
+        return mem[address.value()];
+    }
+
+    @Override
     public byte[] dumpBytes() {
         var result = new byte[mem.length];
         for (int i = 0; i < mem.length; i++) {

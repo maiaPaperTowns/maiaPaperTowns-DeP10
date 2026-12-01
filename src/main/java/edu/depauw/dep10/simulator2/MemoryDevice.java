@@ -39,4 +39,13 @@ public interface MemoryDevice extends Device {
      * @return the contents of memory as a byte array
      */
     byte[] dumpBytes();
+
+    /**
+     * Get one byte for display (for example, in a debugger), with no permission
+     * checks and no side effects.
+     *
+     * @param address
+     * @return the byte
+     */
+    UByte peekB(Word address);
 }

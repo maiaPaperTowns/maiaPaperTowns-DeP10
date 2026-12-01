@@ -87,6 +87,17 @@ public class BaseState extends AbstractState implements State {
     }
 
     @Override
+    public UByte peekB(Word address) {
+        for (var device : devicesAt(address)) {
+            if (device.canReadB(address) || device.canWriteB(address)) {
+                return UByte.of(0); // never touch a device just to look at it
+            }
+        }
+
+        return memory.peekB(address);
+    }
+
+    @Override
     public UByte fetchB(Word address) throws Fault {
         for (var device : devicesAt(address)) {
             if (device.canFetchB(address)) {
