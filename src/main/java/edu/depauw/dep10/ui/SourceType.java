@@ -2,6 +2,7 @@ package edu.depauw.dep10.ui;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -15,14 +16,13 @@ import edu.depauw.dep10.driver.Driver;
 import edu.depauw.dep10.driver.ErrorLog;
 import edu.depauw.dep10.preprocess.Preprocessor;
 import edu.depauw.dep10.preprocess.Sources;
-import edu.depauw.dep10.simulator.BreakpointController;
-import edu.depauw.dep10.simulator.Controller;
-import edu.depauw.dep10.simulator.DebugState;
-import edu.depauw.dep10.simulator.PlainController;
-import edu.depauw.dep10.simulator.Simulator;
-import edu.depauw.dep10.simulator.SingleStepController;
-import edu.depauw.dep10.simulator.State;
-import edu.depauw.dep10.simulator.TracingController;
+import edu.depauw.dep10.simulator2.DebugController;
+import edu.depauw.dep10.simulator2.Machine;
+import edu.depauw.dep10.simulator2.PlainController;
+import edu.depauw.dep10.simulator2.common.StoppableInputStream;
+import edu.depauw.dep10.simulator2.dep10.Dep10Machine;
+import edu.depauw.dep10.simulator2.pep10.Pep10Image;
+import edu.depauw.dep10.simulator2.pep10.Pep10Machine;
 
 public interface SourceType {
     int DEFAULT_STEP_LIMIT = 100000000; // TODO make this a setting
@@ -57,180 +57,69 @@ public interface SourceType {
 
     default void run(MainFrame frame) {
         var source = frame.source;
-        var object = frame.object;
         var terminal = frame.terminal;
-        var batch = frame.batch;
         var sp = frame.statePanel;
 
-        State state = new State();
-        state.setFancy(frame.isFancy());
-        state.loadString(object.getContent());
-        loadOSObject(state);
-
         terminal.clear();
-        if (batch.isActive()) {
-            state.setInput(new ByteArrayInputStream(batch.getContent().getBytes(StandardCharsets.UTF_8)));
-        } else {
-            state.setInput(terminal.getInputStream());
-        }
-        state.setOutput(terminal.getOutputStream());
-        state.setError(terminal.getOutputStream());
+        var input = openInput(frame);
+        var machine = newMachine(frame, input);
+        var image = newImage(frame);
 
-        Simulator sim = new Simulator(state);
-        sp.attach(state);
+        var plain = new PlainController(machine, image);
+        frame.setController(new GuiController(machine, plain, null, input));
 
-        Controller control = new PlainController();
-        frame.setController(control);
-
-        var t = new Thread(() -> {
-            sim.run(control);
+        plain.run(state -> {
             frame.setController(null);
-
             source.setStopped();
-
             sp.refresh();
         });
-        t.start();
+        sp.attach(plain.getState(), machine);
     }
 
-    // TODO avoid duplication from run()
     default void debug(MainFrame frame, List<Integer> breakpoints) {
-        var source = frame.source;
-        var object = frame.object;
         var terminal = frame.terminal;
-        var batch = frame.batch;
-        var trace = frame.tracePanel;
         var sp = frame.statePanel;
-
-        State state = new DebugState();
-        state.setFancy(frame.isFancy());
-        state.loadString(object.getContent());
-        loadOSObject(state);
 
         terminal.clear();
-        if (batch.isActive()) {
-            state.setInput(new ByteArrayInputStream(batch.getContent().getBytes(StandardCharsets.UTF_8)));
-        } else {
-            state.setInput(terminal.getInputStream());
-        }
-        state.setOutput(terminal.getOutputStream());
-        state.setError(terminal.getOutputStream());
+        var input = openInput(frame);
+        var machine = newMachine(frame, input);
+        var image = newImage(frame);
 
-        Simulator sim = new Simulator(state);
-        sp.attach(state);
-
-        // if breakpoints are empty, stop initially at PC == 0
-        if (breakpoints.isEmpty()) {
-            breakpoints.add(0);
-        }
-        
-        TracingController control = new TracingController(
-                new BreakpointController(new PlainController(), s -> breakpoints.contains(s.getPC().value())));
+        var debug = new DebugController(machine, image);
+        var control = new GuiController(machine, debug, debug, input);
         frame.setController(control);
 
-        var t = new Thread(() -> {
-            sim.run(control);
-            // leave controller in place for single-step or resume
-
-            source.setPaused();
-            source.showLine(state.getPC().value());
-
-            sp.refresh();
-
-            var bytes = new ByteArrayOutputStream();
-            var out = new PrintStream(bytes);
-            control.printTrace(out);
-            out.close();
-            trace.setContent(bytes.toString());
-        });
-        t.start();
+        control.startDebug(frame, breakpoints);
+        sp.attach(debug.getState(), machine);
+        sp.refresh();
     }
 
-    default void resume(MainFrame frame, State state, List<Integer> breakpoints) {
-        var source = frame.source;
-        var sp = frame.statePanel;
-        var trace = frame.tracePanel;
-
-        Simulator sim = new Simulator(state, false);
-        state.resume();
-
-        TracingController control = new TracingController(
-                new BreakpointController(new PlainController(), s -> breakpoints.contains(s.getPC().value())),
-                frame.getController());
-        frame.setController(control);
-
-        var t = new Thread(() -> {
-            sim.run(control);
-            // leave controller in place for single-step or resume
-
-            source.setPaused();
-            source.showLine(state.getPC().value());
-
-            sp.refresh();
-
-            var bytes = new ByteArrayOutputStream();
-            var out = new PrintStream(bytes);
-            control.printTrace(out);
-            out.close();
-            trace.setContent(bytes.toString());
-        });
-        t.start();
-    }
-
-    default void forward(MainFrame frame, State state) {
-        var source = frame.source;
-        var sp = frame.statePanel;
-        var trace = frame.tracePanel;
-
-        Simulator sim = new Simulator(state, false);
-        state.resume();
-
-        TracingController control = new TracingController(new SingleStepController(new PlainController()),
-                frame.getController());
-        frame.setController(control);
-
-        var t = new Thread(() -> {
-            sim.run(control);
-            // leave controller in place for single-step or resume
-
-            source.setPaused();
-            source.showLine(state.getPC().value());
-
-            sp.refresh();
-
-            var bytes = new ByteArrayOutputStream();
-            var out = new PrintStream(bytes);
-            control.printTrace(out);
-            out.close();
-            trace.setContent(bytes.toString());
-        });
-        t.start();
-    }
-
-    default void backward(MainFrame frame, State state) {
-        var source = frame.source;
-        var sp = frame.statePanel;
-        var trace = frame.tracePanel;
-
-        var control = frame.getController();
-        if (control instanceof TracingController tc) {
-            tc.goBackward(state);
-            source.setPaused();
-            source.showLine(state.getPC().value());
-
-            sp.refresh();
-
-            var bytes = new ByteArrayOutputStream();
-            var out = new PrintStream(bytes);
-            tc.printTrace(out);
-            out.close();
-            trace.setContent(bytes.toString());
+    private StoppableInputStream openInput(MainFrame frame) {
+        // Batch input comes from the batch tab; typed input comes from the terminal
+        if (frame.batch.isActive()) {
+            return null;
         }
+        return new StoppableInputStream(frame.terminal.getInputStream());
+    }
+
+    private Machine newMachine(MainFrame frame, StoppableInputStream typed) {
+        InputStream in = typed != null ? typed
+                : new ByteArrayInputStream(frame.batch.getContent().getBytes(StandardCharsets.UTF_8));
+        var out = new PrintStream(frame.terminal.getOutputStream(), true, StandardCharsets.ISO_8859_1);
+
+        return frame.isFancy() ? new Dep10Machine(in, out, out) : new Pep10Machine(in, out, out);
+    }
+
+    private Pep10Image newImage(MainFrame frame) {
+        var image = new Pep10Image();
+        image.addString(frame.object.getContent());
+        loadOSImage(image);
+        return image;
     }
 
     void loadOSHeader(Sources sources, ErrorLog log);
 
-    void loadOSObject(State state);
+    void loadOSImage(Pep10Image image);
 
     SourceType Pep10UserFull = new SourceType() {
         @Override
@@ -244,8 +133,8 @@ public interface SourceType {
         }
 
         @Override
-        public void loadOSObject(State state) {
-            state.loadResource(Driver.FULL_OS_OBJECT);
+        public void loadOSImage(Pep10Image image) {
+            image.addResource(Driver.FULL_OS_OBJECT);
         }
     };
 
@@ -261,8 +150,8 @@ public interface SourceType {
         }
 
         @Override
-        public void loadOSObject(State state) {
-            state.loadResource(Driver.BARE_METAL_OS_OBJECT);
+        public void loadOSImage(Pep10Image image) {
+            image.addResource(Driver.BARE_METAL_OS_OBJECT);
         }
     };
 
@@ -278,7 +167,7 @@ public interface SourceType {
         }
 
         @Override
-        public void loadOSObject(State state) {
+        public void loadOSImage(Pep10Image image) {
             // Do nothing
         }
     };
@@ -308,8 +197,8 @@ public interface SourceType {
         }
 
         @Override
-        public void loadOSObject(State state) {
-            state.loadResource(Driver.FULL_OS_OBJECT);
+        public void loadOSImage(Pep10Image image) {
+            image.addResource(Driver.FULL_OS_OBJECT);
         }
     };
 }

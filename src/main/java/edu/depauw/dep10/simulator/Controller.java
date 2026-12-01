@@ -1,9 +1,7 @@
 package edu.depauw.dep10.simulator;
 
-import java.util.List;
 
 import edu.depauw.dep10.op.Operation;
-import edu.depauw.dep10.ui.MainFrame;
 import edu.depauw.dep10.util.Word;
 
 public interface Controller {
@@ -17,9 +15,6 @@ public interface Controller {
     
     boolean isPaused();
 
-    void resume(MainFrame frame, List<Integer> breakpoints);
 
-    void forward(MainFrame frame);
     
-    void backward(MainFrame frame);
 }

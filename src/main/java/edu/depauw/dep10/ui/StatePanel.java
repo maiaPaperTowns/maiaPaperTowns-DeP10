@@ -8,8 +8,12 @@ import javax.swing.SpringLayout;
 import javax.swing.border.BevelBorder;
 import javax.swing.border.TitledBorder;
 
-import edu.depauw.dep10.op.Pep10;
-import edu.depauw.dep10.simulator.State;
+import edu.depauw.dep10.simulator2.Machine;
+import edu.depauw.dep10.simulator2.State;
+import edu.depauw.dep10.simulator2.dep10.Dep10Registers;
+import edu.depauw.dep10.simulator2.dep10.ExtensibleTable;
+import edu.depauw.dep10.simulator2.pep10.Pep10Registers;
+import edu.depauw.dep10.util.Word;
 
 public class StatePanel extends JPanel implements TabPanel {
     private static final long serialVersionUID = 661986232642713099L;
@@ -39,7 +43,8 @@ public class StatePanel extends JPanel implements TabPanel {
     private MemoryField memory;
     private StackField stack;
 
-    private State state;
+    private Pep10Registers state;
+    private Machine machine;
     private Font font;
     
     /**
@@ -47,6 +52,7 @@ public class StatePanel extends JPanel implements TabPanel {
      */
     public StatePanel() {
         this.state = null;
+        this.machine = null;
         this.font = SourcePanel.DEFAULT_FONT;
 
         SpringLayout springLayout = new SpringLayout();
@@ -158,51 +164,74 @@ public class StatePanel extends JPanel implements TabPanel {
         add(stack);
     }
 
-    public void attach(State state) {
-        this.state = state;
+    public void attach(State state, Machine machine) {
+        this.state = (Pep10Registers) state;
+        this.machine = machine;
+
+        // The new machines have no MMU, timer or fault register (yet), and only the
+        // fancy machine has H and the prefix
+        regMmu.setVisible(false);
+        regFault.setVisible(false);
+        regTimer.setVisible(false);
+        boolean fancy = state instanceof Dep10Registers;
+        regH.setVisible(fancy);
+        regPX.setVisible(fancy);
+
         memory.attach(state);
         stack.attach(state);
         refresh();
     }
 
     public void refresh() {
-        if (state != null) {
-            regA.setText(state.getA().toString());
-            regX.setText(state.getX().toString());
-            regH.setText(state.getH().toString());
-            regPC.setText(state.getPC().toString());
-            regSP.setText(state.getSP().toString());
-            regPX.setText(state.getPrefix().toString());
-            regIR1.setText(state.getOpCode().toString());
-            regIR2.setText(state.getOperand().toString());
-            regEA.setText(state.getEA().toString());
-
-            if (state.getOp() != null) {
-                txtOperation.setText(state.getOp().toString());
-            }
-
-            String flags =
-                    (state.getP() ? "1" : "0") +
-                    "..." +
-                    (state.getN() ? "1" : "0") +
-                    (state.getZ() ? "1" : "0") +
-                    (state.getV() ? "1" : "0") +
-                    (state.getC() ? "1" : "0");
-            regNZVC.setPlainText(flags);
-
-            boolean fancy = state.isFancy();
-            regMmu.setVisible(fancy); // TODO this doesn't work...
-            regFault.setVisible(fancy);
-            regTimer.setVisible(fancy);
-            if (fancy) {
-                regMmu.setText(state.mem2Safe(Pep10.MMU_BASE).toString());
-                regFault.setText(state.mem2Safe(Pep10.FAULT_ADDRESS).toString());
-                regTimer.setText(state.mem2Safe(Pep10.TIMER).toString());
-            }
-
-            memory.refresh();
-            stack.refresh();
+        if (state == null) {
+            return;
         }
+
+        regA.setText(state.getA().toString());
+        regX.setText(state.getX().toString());
+        regPC.setText(state.getPC().toString());
+        regSP.setText(state.getSP().toString());
+        regIR2.setText(state.getOperand().toString());
+        regEA.setText(state.getEA().toString());
+
+        if (state instanceof Dep10Registers fancy) {
+            regH.setText(fancy.getH().toString());
+            // IR1 is a word, with the prefix in the high byte
+            var ir1 = fancy.get(Dep10Registers.IR1);
+            regPX.setText(ir1.hi().toString());
+            regIR1.setText(ir1.lo().toString());
+        } else {
+            regIR1.setText(state.getOpCode().toString());
+        }
+
+        txtOperation.setText(nextOperation());
+
+        String flags = "0..." +
+                (state.get(Pep10Registers.N) ? "1" : "0") +
+                (state.get(Pep10Registers.Z) ? "1" : "0") +
+                (state.get(Pep10Registers.V) ? "1" : "0") +
+                (state.get(Pep10Registers.C) ? "1" : "0");
+        regNZVC.setPlainText(flags);
+
+        memory.refresh();
+        stack.refresh();
+    }
+
+    /**
+     * Decode the instruction at PC, without running it.
+     */
+    private String nextOperation() {
+        var table = machine.getTable();
+        var pc = state.getPC();
+        int code = state.peekB(pc).value();
+        var op = table.getOp(code);
+
+        if (op instanceof ExtensibleTable.Prefix) {
+            code = (code << 8) | state.peekB(pc.plus(1)).value();
+            op = table.getOp(code);
+        }
+
+        return op == null ? "" : op.getMnemonic();
     }
 
     @Override

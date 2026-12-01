@@ -36,7 +36,6 @@ import org.fife.ui.rtextarea.RTextArea;
 
 import com.formdev.flatlaf.util.SystemInfo;
 
-import edu.depauw.dep10.simulator.Controller;
 
 public class MainFrame extends JFrame {
     private static final long serialVersionUID = 7189716789380272250L;
@@ -53,7 +52,7 @@ public class MainFrame extends JFrame {
     OutputPanel tracePanel;
     StatePanel statePanel;
     
-    private Controller control;
+    private GuiController control;
 
     private JComboBox<SourceType> sourceType;
     private JTabbedPane tabs;
@@ -394,11 +393,11 @@ public class MainFrame extends JFrame {
                 JOptionPane.PLAIN_MESSAGE);
     }
 
-    public synchronized void setController(Controller control) {
+    public synchronized void setController(GuiController control) {
         this.control = control;
     }
     
-    public Controller getController() {
+    public GuiController getController() {
         return control;
     }
 }

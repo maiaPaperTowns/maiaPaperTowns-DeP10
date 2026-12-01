@@ -16,7 +16,7 @@ import javax.swing.border.TitledBorder;
 import javax.swing.text.DefaultFormatter;
 import javax.swing.text.DefaultFormatterFactory;
 
-import edu.depauw.dep10.simulator.State;
+import edu.depauw.dep10.simulator2.State;
 import edu.depauw.dep10.util.Util;
 import edu.depauw.dep10.util.Word;
 
@@ -89,6 +89,9 @@ public class MemoryField extends JComponent {
     }
     
     public void refresh() {
+        if (state == null) {
+            return;
+        }
         var memStart = ((Integer) spnMem.getValue()).intValue();
         var builder = new StringBuilder();
         for (int i = memStart; i < memStart + 8 * MEM_ROWS; i += 8) {
@@ -96,7 +99,7 @@ public class MemoryField extends JComponent {
             builder.append(address);
 
             for (int col = 0; col < 8; col++) {
-                var contents = state.mem1Safe(address.plus(col));
+                var contents = state.peekB(address.plus(col));
                 builder.append(' ');
                 builder.append(contents);
             }
