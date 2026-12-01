@@ -1,9 +1,13 @@
 package edu.depauw.dep10.simulator2.pep10;
 
+import java.io.InputStream;
+import java.io.PrintStream;
+
 import edu.depauw.dep10.simulator2.Fault;
 import edu.depauw.dep10.simulator2.Image;
 import edu.depauw.dep10.simulator2.Machine;
 import edu.depauw.dep10.simulator2.Operation;
+import edu.depauw.dep10.simulator2.Shutdown;
 import edu.depauw.dep10.simulator2.State;
 import edu.depauw.dep10.simulator2.Table;
 import edu.depauw.dep10.simulator2.common.PlainMemoryDevice;
@@ -28,9 +32,31 @@ public class Pep10Machine implements Machine {
 
     private static final Table TABLE;
 
+    private final InputStream in;
+    private final PrintStream out;
+    private final PrintStream err;
+
     static {
         TABLE = new Table(Pep10Table.UNIMPLEMENTED);
         Pep10Table.installPep10Base(TABLE);
+    }
+
+    /**
+     * A machine whose console is connected to the standard streams.
+     */
+    public Pep10Machine() {
+        this(System.in, System.out, System.err);
+    }
+
+    /**
+     * A machine whose console reads characters from the given input stream and
+     * writes them to the given output stream. Faults and other errors are reported
+     * to the error stream.
+     */
+    public Pep10Machine(InputStream in, PrintStream out, PrintStream err) {
+        this.in = in;
+        this.out = out;
+        this.err = err;
     }
 
     @Override
@@ -44,7 +70,7 @@ public class Pep10Machine implements Machine {
         var registerFile = new RegisterFile(Pep10Registers.DESCRIPTOR);
         var state = new Pep10State(memory, registerFile);
 
-        var console = new StreamingConsoleDevice(CHARIN, System.in, System.out); // TODO pass these in?
+        var console = new StreamingConsoleDevice(CHARIN, in, out);
         var shutdown = new ShutdownDevice(SHUTDOWN);
 
         state.mount(CHARIN, console);
@@ -62,7 +88,7 @@ public class Pep10Machine implements Machine {
         var registerFile = new RegisterFile(Pep10Registers.DESCRIPTOR);
         var state = new Pep10DebugState(memory, registerFile);
 
-        var console = new StreamingConsoleDevice(CHARIN, System.in, System.out); // TODO allow this to change
+        var console = new StreamingConsoleDevice(CHARIN, in, out);
         var shutdown = new ShutdownDevice(SHUTDOWN);
 
         state.mount(CHARIN, console);
@@ -80,8 +106,7 @@ public class Pep10Machine implements Machine {
             state.setPC(state.readW(INITIAL_PC));
             state.setSP(state.readW(INITIAL_SP));
         } catch (Fault fault) {
-            // TODO where should this be handled?
-            System.err.println("Unable to initialize machine registers");
+            err.println("Unable to initialize machine registers: " + fault.getMessage());
         }
     }
 
@@ -97,7 +122,9 @@ public class Pep10Machine implements Machine {
 
     @Override
     public void handle(Fault fault, State state) {
-        // TODO print the fault message to error log/console?
+        if (!(fault instanceof Shutdown)) {
+            err.println(fault.getMessage());
+        }
         state.pause();
     }
 }

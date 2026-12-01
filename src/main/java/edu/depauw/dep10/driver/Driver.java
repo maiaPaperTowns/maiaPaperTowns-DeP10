@@ -2,9 +2,12 @@ package edu.depauw.dep10.driver;
 
 import java.io.BufferedWriter;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.util.Properties;
@@ -195,7 +198,25 @@ public class Driver {
     }
 
     private static void doRun(CommandRun run, ErrorLog log) {
-        var machine = (run.fancy) ? new Dep10Machine() : new Pep10Machine();
+        InputStream in = System.in;
+        PrintStream out = System.out;
+        PrintStream err = System.err;
+        try {
+            if (run.consoleIn != null) {
+                in = new FileInputStream(run.consoleIn);
+            }
+            if (run.consoleOut != null) {
+                out = new PrintStream(new FileOutputStream(run.consoleOut));
+            }
+            if (run.errOut != null) {
+                err = new PrintStream(new FileOutputStream(run.errOut));
+            }
+        } catch (IOException e) {
+            log.error("Unable to open console file: " + e.getMessage());
+            return;
+        }
+
+        var machine = (run.fancy) ? new Dep10Machine(in, out, err) : new Pep10Machine(in, out, err);
         var image = new Pep10Image();
 
         for (var param : run.parameters) {
@@ -204,22 +225,30 @@ public class Driver {
 
         OsLoader.loadOS(run, image, log);
 
-        // TODO set up I/O streams, and step limit
+        // TODO set up the step limit
         // TODO use the log for errors
 
         if (run.trace == null) {
             var control = new edu.depauw.dep10.simulator2.PlainController(machine, image);
+            var finalOut = out;
+            var finalErr = err;
             control.run(state -> {
                 if (run.memDump != null) {
                     state.dump(run.memDump);
                 }
+                finalOut.flush();
+                finalErr.flush();
             });
         } else {
             var control = new edu.depauw.dep10.simulator2.DebugController(machine, image);
+            var finalOut = out;
+            var finalErr = err;
             control.run(state -> {
                 if (run.memDump != null) {
                     state.dump(run.memDump);
                 }
+                finalOut.flush();
+                finalErr.flush();
 
                 try {
                     var output = new PrintStream(new File(run.trace));
